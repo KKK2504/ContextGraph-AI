@@ -1,41 +1,88 @@
+
 import React, { useEffect, useState } from 'react';
 import { events, invoke } from '@forge/bridge';
 
 function App() {
-  const [data, setData] = useState(null);
-
-  const handleFetchSuccess = (data) => {
-    setData(data);
-    if (data.length === 0) {
-      throw new Error('No labels returned');
-    }
-  };
-  const handleFetchError = () => {
-    console.error('Failed to get label');
-  };
+  const [issue, setIssue] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
-    const fetchLabels = async () => invoke('fetchLabels');
-    fetchLabels().then(handleFetchSuccess).catch(handleFetchError);
-    const subscribeForIssueChangedEvent = () =>
-      events.on('JIRA_ISSUE_CHANGED', () => {
-        fetchLabels().then(handleFetchSuccess).catch(handleFetchError);
-      });
-    const subscription = subscribeForIssueChangedEvent();
+    let isMounted = true;
+
+    const loadIssueContext = async () => {
+      try {
+        setLoading(true);
+        setError(null);
+
+        const result = await invoke('getIssueContext');
+
+        if (isMounted) {
+          setIssue(result);
+        }
+      } catch (err) {
+        if (isMounted) {
+          setError(err.message || 'Unable to load issue context');
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    loadIssueContext();
+
+    const subscriptionPromise = events.on(
+      'JIRA_ISSUE_CHANGED',
+      loadIssueContext
+    );
 
     return () => {
-      subscription.then((subscription) => subscription.unsubscribe());
+      isMounted = false;
+
+      subscriptionPromise.then((subscription) => {
+        subscription.unsubscribe();
+      });
     };
   }, []);
 
-  if (!data) {
-    return <div>Loading...</div>;
+  if (loading && !issue) {
+    return <div>Loading issue context...</div>;
   }
-  const labels = data.map((label) => <div>{label}</div>);
+
+  if (error) {
+    return <div>Error: {error}</div>;
+  }
+
+  if (!issue) {
+    return <div>No issue context available.</div>;
+  }
+
   return (
     <div>
-      <span>Issue labels:</span>
-      <div>{labels}</div>
+      <h2>ContextGraph AI</h2>
+
+      <p><strong>Issue:</strong> {issue.key}</p>
+      <p><strong>Summary:</strong> {issue.summary}</p>
+      <p><strong>Status:</strong> {issue.status}</p>
+      <p><strong>Assignee:</strong> {issue.assignee}</p>
+
+      <h3>Labels</h3>
+      {issue.labels.length > 0 ? (
+        issue.labels.map((label) => (
+          <div key={label}>{label}</div>
+        ))
+      ) : (
+        <p>No labels available.</p>
+      )}
+
+      <h3>Description</h3>
+      <p>
+        {issue.description
+          ? 'Description successfully retrieved.'
+          : 'No description available.'}
+      </p>
     </div>
   );
 }
