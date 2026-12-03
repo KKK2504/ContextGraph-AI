@@ -120,11 +120,16 @@ function Investigation({ issueKey }) {
           <h4>Possible previous incident</h4>
           <p>{match.key} · {match.title}</p>
           <p>Shared terms: {match.matched.join(', ')}</p>
+          {match.shared?.length > 0 && <p>Shared concepts: {match.shared.join(', ')}</p>}
           <p><strong>Past cause:</strong> {match.cause || 'No explicit cause found in the reviewed notes.'}</p>
           <p><strong>Past fix:</strong> {match.fix || 'No explicit fix found in the reviewed notes.'}</p>
           <h4>Linked prevention work</h4>
           {match.tasks.length ? <ul>{match.tasks.map(task => <li key={task.key}>{task.key} · {task.title} · {task.status}</li>)}</ul> :
             <p>No identifiable prevention task found among the linked tickets.</p>}
+          {match.suggestions?.length > 0 && <>
+            <h4>Possible prevention tasks</h4>
+            <ul>{match.suggestions.map(task => <li key={task.key}>{task.key} · {task.title} · {task.status} · Shared evidence: {task.evidence.join(', ')}</li>)}</ul>
+          </>}
           <p><strong>First check:</strong> {result.check}</p>
         </>}
       </div>

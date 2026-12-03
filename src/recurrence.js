@@ -1,25 +1,13 @@
 import { readEvidence, searchHistory } from './investigation';
-
-// Rank historical tickets using terms shared with the open issue.
-export function terms(text) {
-  const ignored = new Set('after before issue ticket current again error fails failed when with from this that have user users should could would'.split(' '));
-  return [...new Set(text.toLowerCase().match(/[a-z][a-z0-9_]{2,}/g) || [])].filter(word => !ignored.has(word));
-}
+import { rank, searchWords } from './hybrid';
 
 export async function investigate(issueKey) {
   const current = await readEvidence({ issueKey });
-  const words = terms(current.summary + ' ' + current.description);
-  const keywords = [...new Set([...words.filter(word => word.includes('_')), ...words])].slice(0, 4);
-  const batches = await Promise.all(keywords.map(symptom => searchHistory({ issueKey, symptom })));
-  const candidates = [...new Map(batches.flat().map(item => [item.key, item])).values()];
-  const ranked = candidates.map(item => {
-    const historical = new Set(terms(item.summary + ' ' + item.excerpt));
-    const matched = words.filter(word => historical.has(word));
-    const score = matched.reduce((sum, word) => sum + (word.includes('_') ? 3 : 1), 0);
-    return { item, matched, score };
-  }).filter(match => match.score >= 2).sort((a, b) => b.score - a.score);
+  const query = current.summary + ' ' + current.description;
+  const candidates = await searchHistory({ issueKey, searchTerms: searchWords(query) });
+  const ranked = rank(query, candidates);
   if (!ranked.length) return { current: issueKey, match: null };
-  const { item, matched } = ranked[0];
+  const { item, matched, shared } = ranked[0];
   const past = await readEvidence({ issueKey: item.key });
   const notes = [past.description, ...past.recentComments].flatMap(text => text.split(/(?<=[.!?])\s+|\n+/));
   const cause = notes.find(note => /root cause|caused by|cause was/i.test(note));
@@ -33,7 +21,14 @@ export async function investigate(issueKey) {
       return { key: link.key, title: link.summary, status: 'Unable to verify status' };
     }
   }));
-  return { current: issueKey, match: { key: past.key, title: past.summary, matched, cause, fix, tasks },
+  const preventionQuery = [past.summary, cause, fix].filter(Boolean).join(' ');
+  const possible = await searchHistory({ issueKey, searchTerms: searchWords(preventionQuery), completedOnly: false });
+  const linkedKeys = new Set(past.links.map(link => link.key));
+  const suggestions = rank(preventionQuery, possible.filter(candidate =>
+    candidate.key !== past.key && !linkedKeys.has(candidate.key) &&
+    /regression|prevent|add.*test|guardrail|monitor|alert/i.test(candidate.summary)
+  )).slice(0, 3).map(row => ({ key: row.item.key, title: row.item.summary, status: row.item.status, evidence: [...new Set([...row.matched, ...row.shared])] }));
+  return { current: issueKey, match: { key: past.key, title: past.summary, matched, shared, cause, fix, tasks, suggestions },
     check: cause ? 'Check the current logs or configuration for the cause documented below before treating this as a recurrence.' :
       'Compare the failure logs from both tickets. The shared terms alone cannot establish a common cause.' };
 }
