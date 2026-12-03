@@ -1,5 +1,6 @@
 import Resolver from '@forge/resolver';
 import api, { route } from '@forge/api';
+import { investigate } from './recurrence';
 
 const resolver = new Resolver();
 
@@ -30,5 +31,7 @@ resolver.define('getIssueContext', async (req) => {
     labels: fields.labels || [],
   };
 });
+
+resolver.define('investigateRepeatBug', req => investigate(req.context.extension.issue.key));
 
 export const handler = resolver.getDefinitions();
