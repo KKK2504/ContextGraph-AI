@@ -68,6 +68,7 @@ function App() {
       <p><strong>Status:</strong> {issue.status}</p>
       <p><strong>Assignee:</strong> {issue.assignee}</p>
 
+      <Investigation key={issue.key} issueKey={issue.key} />
       <h3>Labels</h3>
       {issue.labels.length > 0 ? (
         issue.labels.map((label) => (
@@ -84,6 +85,55 @@ function App() {
           : 'No description available.'}
       </p>
     </div>
+  );
+}
+
+function Investigation({ issueKey }) {
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function run() {
+    setBusy(true);
+    setResult(null);
+    setError('');
+    try {
+      const report = await invoke('investigateRepeatBug');
+      if (report.current === issueKey) setResult(report);
+      else setError('The selected ticket changed. Reopen the panel and try again.');
+    } catch {
+      setError('Could not read investigation evidence from Jira. Try again or check your ticket access.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  const match = result?.match;
+  return (
+    <section aria-label="Repeat bug investigation">
+      <h3>Repeat bug investigation</h3>
+      <button type="button" onClick={run} disabled={busy}>
+        {busy ? 'Investigating…' : 'Investigate repeat bug'}
+      </button>
+      <div aria-live="polite">
+        {error && <p>{error}</p>}
+        {result && !match && <p>No sufficiently similar completed ticket found in this project.</p>}
+        {match && <>
+          <h4>Possible previous incident</h4>
+          <p>{match.key} · {match.title}</p>
+          <p>Shared terms: {match.matched.join(', ')}</p>
+          {match.shared?.length > 0 && <p>Shared concepts: {match.shared.join(', ')}</p>}
+          <p><strong>Past cause:</strong> {match.cause || 'No explicit cause found in the reviewed notes.'}</p>
+          <p><strong>Past fix:</strong> {match.fix || 'No explicit fix found in the reviewed notes.'}</p>
+          <h4>Linked prevention work</h4>
+          {match.tasks.length ? <ul>{match.tasks.map(task => <li key={task.key}>{task.key} · {task.title} · {task.status}</li>)}</ul> :
+            <p>No identifiable prevention task found among the linked tickets.</p>}
+          {match.suggestions?.length > 0 && <>
+            <h4>Possible prevention tasks</h4>
+            <ul>{match.suggestions.map(task => <li key={task.key}>{task.key} · {task.title} · {task.status} · Shared evidence: {task.evidence.join(', ')}</li>)}</ul>
+          </>}
+          <p><strong>First check:</strong> {result.check}</p>
+        </>}
+      </div>
+    </section>
   );
 }
 
