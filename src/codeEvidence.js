@@ -41,6 +41,55 @@ async function documents(terms) {
   }));
 }
 
+// Inspect a bounded sample of default-branch source when the search index has no snippets.
+async function inspectSource(request, spaces, terms) {
+  const files = [];
+  let partial = false;
+  let remainingFiles = 16;
+  let remainingDirectories = 8;
+  for (const space of spaces.slice(0, 2)) {
+    const workspace = encodeURIComponent(space);
+    const repos = await json(await request(`/2.0/repositories/${workspace}?pagelen=4&sort=-updated_on`));
+    partial ||= Boolean(repos.next) || spaces.length > 2;
+    for (const repo of repos.values) {
+      if (!repo.mainbranch) continue;
+      const root = `/2.0/repositories/${workspace}/${encodeURIComponent(repo.slug)}`;
+      const branch = await json(await request(root + '/refs/branches/' + encodeURIComponent(repo.mainbranch.name)));
+      const revision = branch.target.hash;
+      const directories = [''];
+      while (directories.length && remainingDirectories > 0 && remainingFiles > 0) {
+        remainingDirectories--;
+        const listing = await json(await request(root + '/src/' + revision + '/' + directories.shift() + '?pagelen=100'));
+        partial ||= Boolean(listing.next);
+        const candidates = [];
+        for (const entry of listing.values) {
+          const path = entry.path.split('/').map(encodeURIComponent).join('/');
+          if (entry.type === 'commit_directory' && !/(^|\/)(?:\.|node_modules$|vendor$|build$|dist$)/.test(entry.path)) directories.push(path + '/');
+          if (entry.type === 'commit_file' && /\.(?:[cm]?js|jsx|tsx?|py|go|java|cs|rs|rb|kt|cpp)$/i.test(path) && entry.size <= 65536) candidates.push({entry, path});
+        }
+        partial ||= candidates.length > remainingFiles;
+        const batch = candidates.slice(0, remainingFiles);
+        remainingFiles -= batch.length;
+        await Promise.all(batch.map(async ({entry, path}) => {
+          const response = await request(root + '/src/' + revision + '/' + path);
+          if (!response.ok) { partial = true; return; }
+          const lines = (await response.text()).split(/\r?\n/);
+          const found = terms.map(term => lines.findIndex(line => line.toLowerCase().includes(term.toLowerCase())));
+          const line = found.find(index => index >= 0);
+          if (line === undefined) return;
+          const start = Math.max(0, line - 3);
+          files.push({path: entry.path, revision, branch: repo.mainbranch.name, line: start + 1,
+            snippet: lines.slice(start, line + 4).join('\n').slice(0, 1800),
+            url: repo.links.html.href + '/src/' + revision + '/' + path,
+            score: found.reduce((sum, index, i) => sum + (index >= 0 ? terms.length - i : 0), 0), defaultBranch: true});
+        }));
+      }
+      partial ||= directories.length > 0;
+    }
+  }
+  return { files, partial };
+}
+
 async function codeSearch(terms) {
   const { BITBUCKET_EMAIL: email, BITBUCKET_API_TOKEN: token } = process.env;
   if (!email || !token) throw new EvidenceError('Set BITBUCKET_EMAIL and BITBUCKET_API_TOKEN in this Forge environment and redeploy.');
@@ -80,6 +129,13 @@ async function codeSearch(terms) {
         }
       } catch { partial = true; }
     }));
+  }
+  if (!hits.size) {
+    try {
+      const scanned = await inspectSource(request, spaces, terms);
+      partial ||= scanned.partial;
+      for (const file of scanned.files) hits.set(file.url, file);
+    } catch { partial = true; }
   }
   const files = [...hits.values()].sort((a, b) => b.score - a.score || Number(!!b.defaultBranch) - Number(!!a.defaultBranch)).slice(0, 3);
   for (const file of files) {
