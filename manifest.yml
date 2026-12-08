@@ -21,8 +21,13 @@ permissions:
   external:
     fetch:
       backend:
-        - https://api.bitbucket.org
+        - address: https://api.bitbucket.org
 app:
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
   runtime:
     name: nodejs24.x
     memoryMB: 256
