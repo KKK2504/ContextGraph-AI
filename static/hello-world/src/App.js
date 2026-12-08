@@ -144,7 +144,7 @@ function CodeEvidence({ evidence }) {
   return <section>
     <h4>Bitbucket code evidence</h4>
     <p>Search terms: {terms.join(', ')}</p>
-    {!code ? <p>Bitbucket search unavailable. Check workspace access and app permissions.</p> : <>
+    {!code ? <p>Bitbucket search unavailable. {evidence.codeError}</p> : <>
       <p>Workspaces searched: {code.workspaces}{code.partial && ' · Partial results'}</p>
       {!code.files.length && <p>No matching code returned.</p>}
       {code.files.map(file => <article key={[file.url, file.path, file.revision].join(':')}>
@@ -161,7 +161,7 @@ function CodeEvidence({ evidence }) {
       {code.files.length > 0 && <p>Verify that the affected deployment ran the cited revision before confirming the cause.</p>}
     </>}
     <h4>Related Confluence pages</h4>
-    {!pages ? <p>Confluence search unavailable. Check site access and app permissions.</p> :
+    {!pages ? <p>Confluence search unavailable. {evidence.pageError}</p> :
       pages.length ? pages.map(page => <div key={page.url || page.title}>
         <strong>{page.title}</strong><p>{page.excerpt}</p>
         {page.url && <button onClick={() => router.open(page.url)}>Open page</button>}
