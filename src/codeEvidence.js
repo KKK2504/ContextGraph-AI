@@ -24,15 +24,27 @@ async function documents(terms) {
 }
 
 async function codeSearch(terms) {
-  const client = api.asUser();
-  const memberships = await json(await client.requestBitbucket(route`/2.0/user/workspaces?pagelen=10`));
+  const { BITBUCKET_EMAIL: email, BITBUCKET_API_TOKEN: token } = process.env;
+  if (!email || !token) throw new Error('Bitbucket credentials are missing');
+  const authorization = 'Basic ' + Buffer.from(email + ':' + token).toString('base64');
+  const request = (path, options = {}) => api.fetch('https://api.bitbucket.org' + path, {
+    ...options, redirect: 'error', headers: { ...options.headers, Authorization: authorization }
+  });
+  const [jiraUser, bitbucketUser] = await Promise.all([
+    api.asUser().requestJira(route`/rest/api/3/myself`).then(json),
+    request('/2.0/user').then(json)
+  ]);
+  if (!jiraUser.accountId || jiraUser.accountId !== bitbucketUser.account_id) {
+    throw new Error('Bitbucket credentials belong to another account');
+  }
+  const memberships = await json(await request(`/2.0/user/workspaces?pagelen=10`));
   const hits = new Map();
   let partial = Boolean(memberships.next);
   const spaces = memberships.values.map(row => row.workspace.slug || row.workspace.uuid);
   for (const term of terms) {
     await Promise.all(spaces.map(async space => {
       try {
-        const response = await client.requestBitbucket(route`/2.0/workspaces/${space}/codesearch`, {
+        const response = await request(`/2.0/workspaces/${encodeURIComponent(space)}/codesearch`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ query: { search_term: term, filters: { attribute: 'branches', eq: 'true' } }, config: { max_results: 10 } })
         });
@@ -57,9 +69,9 @@ async function codeSearch(terms) {
     if (!parts || !file.revision) continue;
     try {
       const [, workspace, repo] = parts;
-      const history = await json(await client.requestBitbucket(route`/2.0/repositories/${workspace}/${repo}/commits/${file.revision}?path=${file.path}&pagelen=3`));
+      const history = await json(await request(`/2.0/repositories/${encodeURIComponent(workspace)}/${encodeURIComponent(repo)}/commits/${encodeURIComponent(file.revision)}?path=${encodeURIComponent(file.path)}&pagelen=3`));
       for (const commit of history.values) {
-        const response = await client.requestBitbucket(route`/2.0/repositories/${workspace}/${repo}/diff/${commit.hash}?path=${file.path}&context=3`);
+        const response = await request(`/2.0/repositories/${encodeURIComponent(workspace)}/${encodeURIComponent(repo)}/diff/${encodeURIComponent(commit.hash)}?path=${encodeURIComponent(file.path)}&context=3`);
         if (!response.ok) continue;
         const diff = await response.text();
         const hunk = diff.split(/^@@ /m).slice(1).find(block =>
