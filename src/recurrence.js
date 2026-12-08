@@ -1,12 +1,15 @@
+import { searchEvidence } from './codeEvidence';
 import { readEvidence, searchHistory } from './investigation';
 import { rank, searchWords } from './hybrid';
 
 export async function investigate(issueKey) {
   const current = await readEvidence({ issueKey });
   const query = current.summary + ' ' + current.description;
-  const candidates = await searchHistory({ issueKey, searchTerms: searchWords(query) });
+  const [evidence, candidates] = await Promise.all([
+    searchEvidence(current), searchHistory({ issueKey, searchTerms: searchWords(query) })
+  ]);
   const ranked = rank(query, candidates);
-  if (!ranked.length) return { current: issueKey, match: null };
+  if (!ranked.length) return { current: issueKey, evidence, match: null };
   const { item, matched, shared } = ranked[0];
   const past = await readEvidence({ issueKey: item.key });
   const notes = [past.description, ...past.recentComments].flatMap(text => text.split(/(?<=[.!?])\s+|\n+/));
@@ -28,7 +31,7 @@ export async function investigate(issueKey) {
     candidate.key !== past.key && !linkedKeys.has(candidate.key) &&
     /regression|prevent|add.*test|guardrail|monitor|alert/i.test(candidate.summary)
   )).slice(0, 3).map(row => ({ key: row.item.key, title: row.item.summary, status: row.item.status, evidence: [...new Set([...row.matched, ...row.shared])] }));
-  return { current: issueKey, match: { key: past.key, title: past.summary, matched, shared, cause, fix, tasks, suggestions },
+  return { current: issueKey, evidence, match: { key: past.key, title: past.summary, matched, shared, cause, fix, tasks, suggestions },
     check: cause ? 'Check the current logs or configuration for the cause documented below before treating this as a recurrence.' :
       'Compare the failure logs from both tickets. The shared terms alone cannot establish a common cause.' };
 }

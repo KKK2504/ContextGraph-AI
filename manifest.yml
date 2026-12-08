@@ -16,7 +16,18 @@ resources:
 permissions:
   scopes:
     - read:jira-work
+    - read:jira-user
+    - search:confluence
+  external:
+    fetch:
+      backend:
+        - address: https://api.bitbucket.org
 app:
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
   runtime:
     name: nodejs24.x
     memoryMB: 256
