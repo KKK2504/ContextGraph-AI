@@ -16,9 +16,12 @@ resources:
 permissions:
   scopes:
     - read:jira-work
-    - read:repository:bitbucket
-    - read:workspace:bitbucket
+    - read:jira-user
     - search:confluence
+  external:
+    fetch:
+      backend:
+        - https://api.bitbucket.org
 app:
   runtime:
     name: nodejs24.x
