@@ -1,4 +1,4 @@
-import api, { route } from '@forge/api';
+import api, { fetch, route } from '@forge/api';
 
 function ticketTerms(issue) {
   const text = [issue.summary, issue.description, ...issue.recentComments].join(' ');
@@ -13,9 +13,27 @@ async function json(response) {
   return response.json();
 }
 
+class EvidenceError extends Error {}
+
+async function lookup(label, send) {
+  try {
+    const response = await send();
+    if (!response.ok) throw new EvidenceError(label + ' returned HTTP ' + response.status + '.');
+    return await response.json();
+  } catch (error) {
+    if (error instanceof EvidenceError) throw error;
+    throw new EvidenceError(label + ' could not complete the request.');
+  }
+}
+
+function diagnostic(result, fallback) {
+  if (result.status === 'fulfilled') return null;
+  return result.reason instanceof EvidenceError ? result.reason.message : fallback;
+}
+
 async function documents(terms) {
   const cql = 'type = page AND (' + terms.map(term => 'text ~ "' + term + '"').join(' OR ') + ')';
-  const data = await json(await api.asUser().requestConfluence(route`/wiki/rest/api/search?cql=${cql}&limit=3`));
+  const data = await lookup('Confluence page search', () => api.asUser().requestConfluence(route`/wiki/rest/api/search?cql=${cql}&limit=3`));
   return data.results.map(page => ({
     title: page.title,
     excerpt: (page.excerpt || '').replace(/@@@(?:end_)?hl@@@/g, ''),
@@ -25,19 +43,19 @@ async function documents(terms) {
 
 async function codeSearch(terms) {
   const { BITBUCKET_EMAIL: email, BITBUCKET_API_TOKEN: token } = process.env;
-  if (!email || !token) throw new Error('Bitbucket credentials are missing');
+  if (!email || !token) throw new EvidenceError('Set BITBUCKET_EMAIL and BITBUCKET_API_TOKEN in this Forge environment and redeploy.');
   const authorization = 'Basic ' + Buffer.from(email + ':' + token).toString('base64');
-  const request = (path, options = {}) => api.fetch('https://api.bitbucket.org' + path, {
+  const request = (path, options = {}) => fetch('https://api.bitbucket.org' + path, {
     ...options, redirect: 'error', headers: { ...options.headers, Authorization: authorization }
   });
   const [jiraUser, bitbucketUser] = await Promise.all([
-    api.asUser().requestJira(route`/rest/api/3/myself`).then(json),
-    request('/2.0/user').then(json)
+    lookup('Jira identity check', () => api.asUser().requestJira(route`/rest/api/3/myself`)),
+    lookup('Bitbucket identity check', () => request('/2.0/user'))
   ]);
   if (!jiraUser.accountId || jiraUser.accountId !== bitbucketUser.account_id) {
-    throw new Error('Bitbucket credentials belong to another account');
+    throw new EvidenceError('The Bitbucket token owner must match the Jira viewer.');
   }
-  const memberships = await json(await request(`/2.0/user/workspaces?pagelen=10`));
+  const memberships = await lookup('Bitbucket workspace discovery', () => request('/2.0/user/workspaces?pagelen=10'));
   const hits = new Map();
   let partial = Boolean(memberships.next);
   const spaces = memberships.values.map(row => row.workspace.slug || row.workspace.uuid);
@@ -91,5 +109,5 @@ export async function searchEvidence(issue) {
   const terms = ticketTerms(issue);
   if (!terms.length) return { terms };
   const [code, pages] = await Promise.allSettled([codeSearch(terms), documents(terms)]);
-  return { terms, code: code.status === 'fulfilled' ? code.value : null, pages: pages.status === 'fulfilled' ? pages.value : null };
+  return { terms, codeError: diagnostic(code, 'Unexpected Bitbucket response.'), pageError: diagnostic(pages, 'Unexpected Confluence response.'), code: code.status === 'fulfilled' ? code.value : null, pages: pages.status === 'fulfilled' ? pages.value : null };
 }
