@@ -16,6 +16,9 @@ resources:
 permissions:
   scopes:
     - read:jira-work
+    - read:repository:bitbucket
+    - read:workspace:bitbucket
+    - search:confluence
 app:
   runtime:
     name: nodejs24.x
