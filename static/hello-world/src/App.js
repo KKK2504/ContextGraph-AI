@@ -2,6 +2,8 @@
 import React, { useEffect, useState } from 'react';
 import { events, invoke, router } from '@forge/bridge';
 
+import './investigation.css';
+
 function App() {
   const [issue, setIssue] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -60,31 +62,17 @@ function App() {
   }
 
   return (
-    <div>
-      <h2>ContextGraph AI</h2>
-
-      <p><strong>Issue:</strong> {issue.key}</p>
-      <p><strong>Summary:</strong> {issue.summary}</p>
-      <p><strong>Status:</strong> {issue.status}</p>
-      <p><strong>Assignee:</strong> {issue.assignee}</p>
-
+    <main className="cg-panel">
+      <header>
+        <div className="cg-meta"><strong>{issue.key}</strong><span className="cg-status">{issue.status}</span></div>
+        <h2>{issue.summary}</h2>
+        <div className="cg-meta">
+          <span>Assignee · {issue.assignee || 'Unassigned'}</span>
+          {issue.labels?.length > 0 && <span>Labels · {issue.labels.join(', ')}</span>}
+        </div>
+      </header>
       <Investigation key={issue.key} issueKey={issue.key} />
-      <h3>Labels</h3>
-      {issue.labels.length > 0 ? (
-        issue.labels.map((label) => (
-          <div key={label}>{label}</div>
-        ))
-      ) : (
-        <p>No labels available.</p>
-      )}
-
-      <h3>Description</h3>
-      <p>
-        {issue.description
-          ? 'Description successfully retrieved.'
-          : 'No description available.'}
-      </p>
-    </div>
+    </main>
   );
 }
 
@@ -110,12 +98,12 @@ function Investigation({ issueKey }) {
   return (
     <section aria-label="Repeat bug investigation">
       <h3>Repeat bug investigation</h3>
-      <button type="button" onClick={run} disabled={busy}>
+      <button className="cg-run" type="button" onClick={run} disabled={busy}>
         {busy ? 'Investigating…' : 'Investigate repeat bug'}
       </button>
       <div aria-live="polite">
         {error && <p>{error}</p>}
-        {result?.evidence && <CodeEvidence evidence={result.evidence} />}
+        {result?.check && <p className="cg-next"><strong>First check</strong><br />{result.check}</p>}
         {result && !match && <p>No sufficiently similar completed ticket found in this project.</p>}
         {match && <>
           <h4>Possible previous incident</h4>
@@ -131,8 +119,9 @@ function Investigation({ issueKey }) {
             <h4>Possible prevention tasks</h4>
             <ul>{match.suggestions.map(task => <li key={task.key}>{task.key} · {task.title} · {task.status} · Shared evidence: {task.evidence.join(', ')}</li>)}</ul>
           </>}
-          <p><strong>First check:</strong> {result.check}</p>
+
         </>}
+        {result?.evidence && <details open={!match}><summary>Bitbucket and Confluence evidence</summary><CodeEvidence evidence={result.evidence} /></details>}
       </div>
     </section>
   );
