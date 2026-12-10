@@ -5,7 +5,12 @@ function ticketTerms(issue) {
   const identifiers = text.match(/\b(?:[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+|[A-Z][a-zA-Z]+(?:Exception|Error))\b/g) || [];
   const words = text.toLowerCase().match(/[a-z][a-z0-9]{3,}/g) || [];
   const stop = new Set('with from after before when then user returns release error issue fails failure flash sale drill synthetic incident simulated although appears second number'.split(' '));
-  return [...new Set([...identifiers, ...words.filter(word => !stop.has(word))])].filter(term => term.length <= 80).slice(0, 3);
+  const signals = [
+    ['reservation', /\breservation\b/i], ['expir', /\bexpir(?:y|ed|es|ation)\b/i],
+    ['carrier', /\bcarrier\b/i], ['tracking', /\btracking\b/i],
+    ['receipt', /\breceipt\b/i], ['relay', /\brelay\b/i],
+  ].filter(([, pattern]) => pattern.test(text)).map(([term]) => term);
+  return [...new Set([...identifiers, ...signals, ...words.filter(word => !stop.has(word))])].filter(term => term.length <= 80).slice(0, 3);
 }
 
 async function json(response) {
