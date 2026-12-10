@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { events, invoke, router } from '@forge/bridge';
 
+import ReleaseEvidence from './ReleaseEvidence';
 import './investigation.css';
 import { relationships, answer } from './investigationEvidence';
 
@@ -124,6 +125,7 @@ function Investigation({ issueKey }) {
         </>}
         {result?.evidence && <details open={!match}><summary>Bitbucket and Confluence evidence</summary><CodeEvidence evidence={result.evidence} /></details>}
       </div>
+      {result && <ReleaseEvidence issueKey={issueKey} />}
       {result && <EvidenceExplorer report={result} />}
     </section>
   );
