@@ -136,7 +136,11 @@ function EvidenceExplorer({ report }) {
   function ask(value) {
     const prompt = value.trim();
     if (!prompt) return;
-    setHistory(previous => [...previous, { prompt, ...answer(prompt, rows) }]);
+    const key = prompt.toLowerCase().replace(/\s+/g, ' ');
+    setHistory(previous => {
+      if (previous.some(turn => turn.key === key)) return previous;
+      return [...previous, { key, prompt, ...answer(prompt, rows) }];
+    });
     setQuestion('');
   }
   function source(row, index) {
@@ -153,8 +157,8 @@ function EvidenceExplorer({ report }) {
     <h3>Ask about this investigation</h3>
     <div className="cg-meta">{['Why this incident?', 'How can I verify it?', 'What prevention tasks are linked?'].map(prompt =>
       <button key={prompt} type="button" onClick={() => ask(prompt)}>{prompt}</button>)}</div>
-    <div role="log" aria-label="Investigation conversation">{history.map((turn, index) =>
-      <article key={index}><strong>{turn.prompt}</strong><p>{turn.text}</p>{turn.sources.map(source)}</article>)}</div>
+    <div role="log" aria-label="Investigation conversation">{history.map(turn =>
+      <article key={turn.key}><strong>{turn.prompt}</strong><p>{turn.text}</p>{turn.sources.map(source)}</article>)}</div>
     <form onSubmit={event => { event.preventDefault(); ask(question); }}>
       <label>Question about {report.current} <input value={question} maxLength={500}
         onChange={event => setQuestion(event.target.value)} /></label>
