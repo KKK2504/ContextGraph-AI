@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { events, invoke, router } from '@forge/bridge';
 
 import './investigation.css';
+import { relationships, answer } from './investigationEvidence';
 
 function App() {
   const [issue, setIssue] = useState(null);
@@ -123,8 +124,43 @@ function Investigation({ issueKey }) {
         </>}
         {result?.evidence && <details open={!match}><summary>Bitbucket and Confluence evidence</summary><CodeEvidence evidence={result.evidence} /></details>}
       </div>
+      {result && <EvidenceExplorer report={result} />}
     </section>
   );
+}
+
+function EvidenceExplorer({ report }) {
+  const rows = relationships(report);
+  const [question, setQuestion] = useState('');
+  const [history, setHistory] = useState([]);
+  function ask(value) {
+    const prompt = value.trim();
+    if (!prompt) return;
+    setHistory(previous => [...previous, { prompt, ...answer(prompt, rows) }]);
+    setQuestion('');
+  }
+  function source(row, index) {
+    return <details key={index} style={{borderInlineStartStyle: row.recorded ? 'solid' : 'dashed', borderInlineStartWidth: 4}}>
+      <summary>{row.from} → {row.target} · {row.label}</summary>
+      <p>{row.recorded ? 'Recorded Jira link' : 'Inferred from search results'}</p>
+      <pre style={{whiteSpace: 'pre-wrap'}}>{row.detail}</pre>
+      {row.url && <button type="button" onClick={() => router.open(row.url)}>Open source</button>}
+    </details>;
+  }
+  return <section aria-label="Investigation explorer">
+    <h3>Evidence graph</h3>
+    {rows.length ? rows.map(source) : <p>No relationships were retrieved for this ticket.</p>}
+    <h3>Ask about this investigation</h3>
+    <div className="cg-meta">{['Why this incident?', 'How can I verify it?', 'What prevention tasks are linked?'].map(prompt =>
+      <button key={prompt} type="button" onClick={() => ask(prompt)}>{prompt}</button>)}</div>
+    <div role="log" aria-label="Investigation conversation">{history.map((turn, index) =>
+      <article key={index}><strong>{turn.prompt}</strong><p>{turn.text}</p>{turn.sources.map(source)}</article>)}</div>
+    <form onSubmit={event => { event.preventDefault(); ask(question); }}>
+      <label>Question about {report.current} <input value={question} maxLength={500}
+        onChange={event => setQuestion(event.target.value)} /></label>
+      <button type="submit" disabled={!question.trim()}>Ask</button>
+    </form>
+  </section>;
 }
 
 function CodeEvidence({ evidence }) {
