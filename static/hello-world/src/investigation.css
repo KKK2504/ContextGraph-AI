@@ -1,0 +1,27 @@
+.cg-panel {
+  font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--ds-text, #182b49);
+  max-width: 56rem;
+  margin: auto;
+  padding: clamp(12px, 3vw, 28px);
+  overflow-wrap: anywhere;
+}
+.cg-panel h2 { font-size: clamp(20px, 4vw, 28px); line-height: 1.2; margin: 8px 0; }
+.cg-panel h3, .cg-panel h4 { margin: 16px 0 4px; }
+.cg-panel p { margin: 5px 0 12px; }
+.cg-panel header, .cg-panel details, .cg-panel article {
+  border: 1px solid var(--ds-border, #d5dce5);
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.cg-meta { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.cg-status { background: var(--ds-background-neutral, #edf0f5); padding: 2px 9px; border-radius: 12px; }
+.cg-panel button { font: inherit; font-weight: 600; cursor: pointer; border-radius: 6px; padding: 6px 12px; border: 1px solid var(--ds-border, #ccd5e0); background: var(--ds-surface, white); color: inherit; }
+.cg-panel .cg-run { background: var(--ds-background-brand-bold, #0c56b3); color: var(--ds-text-inverse, white); border-color: transparent; }
+.cg-panel button:disabled { opacity: .7; cursor: progress; }
+.cg-panel :focus-visible { outline: 3px solid var(--ds-border-focused, #388bff); outline-offset: 3px; }
+.cg-panel summary { font-weight: 650; cursor: pointer; }
+.cg-panel .cg-next { border-inline-start: 4px solid var(--ds-border-brand, #3574c8); padding: 12px; background: var(--ds-background-information, #edf5ff); margin: 14px 0; }
+.cg-panel pre { background: var(--ds-background-neutral, #f2f4f7); border-radius: 6px; padding: 10px; overflow: auto; }
+.cg-panel ul { padding-inline-start: 20px; }
