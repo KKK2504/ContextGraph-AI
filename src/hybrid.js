@@ -1,5 +1,8 @@
 // Domain concepts expand synonyms during retrieval and provide a sparse concept vector.
 const vocabulary = {
+  inventory: ['reservation', 'expired', 'expiry', 'stock', 'inventory'],
+  fulfillment: ['dispatch', 'shipment', 'carrier', 'tracking', 'warehouse'],
+  notifications: ['receipt', 'mail', 'email', 'relay', 'notification'],
   retry: ['retry', 'retries', 'retrying', 'backoff', 'reattempt'],
   payment: ['payment', 'payments', 'checkout', 'billing'],
   timeout: ['timeout', 'timeouts', 'timed out', 'deadline exceeded'],
@@ -8,7 +11,7 @@ const vocabulary = {
   regression: ['regression', 'test', 'tests', 'coverage'],
   latency: ['latency', 'slow', 'slowness'],
 };
-const stop = new Set('a an the in on of at to by as from and or for after before with without this that was were has have had is are one two three bug issue task demo root cause fixed fix'.split(' '));
+const stop = new Set('a an the in on of at to by as from and or for after before with without this that was were has have had is are one two three bug issue task demo flash sale drill synthetic incident simulated root cause fixed fix'.split(' '));
 function tokens(text) {
   return (text.toLowerCase().match(/[a-z][a-z0-9_]+/g) || []).filter(word => !stop.has(word));
 }
@@ -18,7 +21,7 @@ function concepts(text) {
 }
 export function searchWords(text) {
   const words = tokens(text);
-  return [...new Set([...words.filter(w => w.includes('_')), ...words.slice(0, 4), ...concepts(text).flatMap(c => vocabulary[c].slice(0, 4))])].slice(0, 22);
+  return [...new Set([...words.filter(w => w.includes('_')), ...words.slice(0, 10), ...concepts(text).flatMap(c => vocabulary[c].slice(0, 4))])].slice(0, 22);
 }
 export function rank(query, candidates) {
   const q = [...new Set(tokens(query))];
