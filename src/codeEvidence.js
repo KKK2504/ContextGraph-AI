@@ -3,8 +3,8 @@ import api, { fetch, route } from '@forge/api';
 function ticketTerms(issue) {
   const text = [issue.summary, issue.description, ...issue.recentComments].join(' ');
   const identifiers = text.match(/\b(?:[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+|[A-Z][a-zA-Z]+(?:Exception|Error))\b/g) || [];
-  const words = issue.summary.toLowerCase().match(/[a-z][a-z0-9]{3,}/g) || [];
-  const stop = new Set('with from after before when then user returns release error issue fails failure'.split(' '));
+  const words = text.toLowerCase().match(/[a-z][a-z0-9]{3,}/g) || [];
+  const stop = new Set('with from after before when then user returns release error issue fails failure flash sale drill synthetic incident simulated although appears second number'.split(' '));
   return [...new Set([...identifiers, ...words.filter(word => !stop.has(word))])].filter(term => term.length <= 80).slice(0, 3);
 }
 
@@ -41,7 +41,7 @@ async function documents(terms) {
   }));
 }
 
-// Inspect a bounded sample of default-branch source when the search index has no snippets.
+// Inspect a bounded sample of recently updated branch tips when the search index has no snippets.
 async function inspectSource(request, spaces, terms) {
   const files = [];
   let partial = false;
@@ -54,37 +54,40 @@ async function inspectSource(request, spaces, terms) {
     for (const repo of repos.values) {
       if (!repo.mainbranch) continue;
       const root = `/2.0/repositories/${workspace}/${encodeURIComponent(repo.slug)}`;
-      const branch = await json(await request(root + '/refs/branches/' + encodeURIComponent(repo.mainbranch.name)));
-      const revision = branch.target.hash;
-      const directories = [''];
-      while (directories.length && remainingDirectories > 0 && remainingFiles > 0) {
-        remainingDirectories--;
-        const listing = await json(await request(root + '/src/' + revision + '/' + directories.shift() + '?pagelen=100'));
-        partial ||= Boolean(listing.next);
-        const candidates = [];
-        for (const entry of listing.values) {
-          const path = entry.path.split('/').map(encodeURIComponent).join('/');
-          if (entry.type === 'commit_directory' && !/(^|\/)(?:\.|node_modules$|vendor$|build$|dist$)/.test(entry.path)) directories.push(path + '/');
-          if (entry.type === 'commit_file' && /\.(?:[cm]?js|jsx|tsx?|py|go|java|cs|rs|rb|kt|cpp)$/i.test(path) && entry.size <= 65536) candidates.push({entry, path});
+      const branches = await json(await request(root + '/refs/branches?sort=-target.date&pagelen=3'));
+      partial ||= Boolean(branches.next);
+      for (const branch of branches.values) {
+        const revision = branch.target.hash;
+        const directories = [''];
+        while (directories.length && remainingDirectories > 0 && remainingFiles > 0) {
+          remainingDirectories--;
+          const listing = await json(await request(root + '/src/' + revision + '/' + directories.shift() + '?pagelen=100'));
+          partial ||= Boolean(listing.next);
+          const candidates = [];
+          for (const entry of listing.values) {
+            const path = entry.path.split('/').map(encodeURIComponent).join('/');
+            if (entry.type === 'commit_directory' && !/(^|\/)(?:\.|node_modules$|vendor$|build$|dist$)/.test(entry.path)) directories.push(path + '/');
+            if (entry.type === 'commit_file' && /\.(?:[cm]?js|jsx|tsx?|py|go|java|cs|rs|rb|kt|cpp)$/i.test(path) && entry.size <= 65536) candidates.push({entry, path});
+          }
+          partial ||= candidates.length > remainingFiles;
+          const batch = candidates.slice(0, remainingFiles);
+          remainingFiles -= batch.length;
+          await Promise.all(batch.map(async ({entry, path}) => {
+            const response = await request(root + '/src/' + revision + '/' + path);
+            if (!response.ok) { partial = true; return; }
+            const lines = (await response.text()).split(/\r?\n/);
+            const found = terms.map(term => lines.findIndex(line => line.toLowerCase().includes(term.toLowerCase())));
+            const line = found.find(index => index >= 0);
+            if (line === undefined) return;
+            const start = Math.max(0, line - 3);
+            files.push({path: entry.path, revision, branch: branch.name, line: start + 1,
+              snippet: lines.slice(start, line + 4).join('\n').slice(0, 1800),
+              url: repo.links.html.href + '/src/' + revision + '/' + path,
+              score: found.reduce((sum, index, i) => sum + (index >= 0 ? terms.length - i : 0), 0), defaultBranch: branch.name === repo.mainbranch.name});
+          }));
         }
-        partial ||= candidates.length > remainingFiles;
-        const batch = candidates.slice(0, remainingFiles);
-        remainingFiles -= batch.length;
-        await Promise.all(batch.map(async ({entry, path}) => {
-          const response = await request(root + '/src/' + revision + '/' + path);
-          if (!response.ok) { partial = true; return; }
-          const lines = (await response.text()).split(/\r?\n/);
-          const found = terms.map(term => lines.findIndex(line => line.toLowerCase().includes(term.toLowerCase())));
-          const line = found.find(index => index >= 0);
-          if (line === undefined) return;
-          const start = Math.max(0, line - 3);
-          files.push({path: entry.path, revision, branch: repo.mainbranch.name, line: start + 1,
-            snippet: lines.slice(start, line + 4).join('\n').slice(0, 1800),
-            url: repo.links.html.href + '/src/' + revision + '/' + path,
-            score: found.reduce((sum, index, i) => sum + (index >= 0 ? terms.length - i : 0), 0), defaultBranch: true});
-        }));
+        partial ||= directories.length > 0;
       }
-      partial ||= directories.length > 0;
     }
   }
   return { files, partial };
