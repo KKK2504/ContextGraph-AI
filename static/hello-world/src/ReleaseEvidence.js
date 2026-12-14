@@ -1,16 +1,28 @@
 import React, { useState } from 'react';
 import { requestTeamworkGraph, router, view } from '@forge/bridge';
 
+import { productionVerdict } from './productionVerdict';
+
 const query = `query contextGraph_releaseEvidence($id: ID!) {
   prs: jiraWorkItemLinkedExternalPullRequests(id: $id, first: 10) {
-    edges { node { ... on ExternalPullRequest { id title status url } } }
+    edges { node { ... on ExternalPullRequest { id title description status url } } }
     pageInfo { hasNextPage }
   }
   deployments: jiraWorkItemLinkedExternalDeployments(id: $id, first: 10) {
-    edges { node { ... on ExternalDeployment { id displayName state createdAt url environment { displayName type } } } }
+    edges { node { ... on ExternalDeployment { id displayName description state createdAt url environment { displayName type } } } }
     pageInfo { hasNextPage }
   }
 }`;
+
+function Timing({ result }) {
+  if (typeof result === 'string') return <p>{result}</p>;
+  return <ul>{result.map(({ pr, deployment, verdict, revision, completed }) =>
+    <li key={deployment.id}><strong>{verdict}</strong>
+      <p>{pr.title} · {deployment.displayName} · {completed} · {revision}</p>
+      {/^https:\/\//i.test(pr.url) && <button onClick={() => router.open(pr.url)}>Open fix PR</button>}
+      {/^https:\/\//i.test(deployment.url) && <button onClick={() => router.open(deployment.url)}>Open deployment</button>}
+    </li>)}</ul>;
+}
 
 function Records({ title, connection }) {
   const records = (connection?.edges || []).map(edge => edge?.node).filter(node => node?.id);
@@ -28,6 +40,8 @@ function Records({ title, connection }) {
 }
 
 export default function ReleaseEvidence({ issueKey }) {
+  const [incident, setIncident] = useState('');
+  const timing = report => productionVerdict(report, incident ? incident + 'Z' : '');
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState(null);
   const [error, setError] = useState('');
@@ -56,7 +70,9 @@ export default function ReleaseEvidence({ issueKey }) {
     <div aria-live="polite">
       {error && <p>{error}</p>}
       {report && <>
-        <p>Teamwork Graph links for {issueKey}. Compare the deployed revision and environment with the incident before attributing a cause.</p>
+        <h4>Did the fix reach production?</h4>
+        <label>Incident time (UTC, from the failure log) <input type="datetime-local" step="1" value={incident} onChange={e => setIncident(e.target.value)} /></label>
+        <Timing result={timing(report)} />
         <Records title="Linked pull requests" connection={report.prs} />
         <Records title="Linked deployments" connection={report.deployments} />
       </>}
