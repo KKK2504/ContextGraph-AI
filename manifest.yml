@@ -7,7 +7,26 @@ modules:
       viewportSize: medium
       title: ContextGraph AI
       icon: https://developer.atlassian.com/platform/forge/images/issue-panel-icon.svg
+  rovo:mcp:
+    - key: contextgraph-investigation
+      name: ContextGraph AI
+      tools:
+        - investigate_repeat_bug
+  action:
+    - key: investigate_repeat_bug
+      name: Investigate repeat bug
+      function: mcp-investigate
+      actionVerb: GET
+      description: Find similar Jira incidents, documented fixes and candidate source links for a reported bug.
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: true
+          description: The issue to investigate, for example CGAI-16.
   function:
+    - key: mcp-investigate
+      handler: mcp.investigateRepeatBug
     - key: resolver
       handler: index.handler
 resources:
