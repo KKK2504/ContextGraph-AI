@@ -23,7 +23,7 @@ Imagine a customer pays just as their stock reservation expires. The warehouse s
 | Runbook lookup | Forge calls Confluence search using Confluence Query Language (CQL) and the viewer’s access. | Find relevant operating notes alongside the code. |
 | Evidence graph and Q&A | React renders expandable relationships from the investigation response. Recorded Jira links and inferred search matches have distinct labels. Rules select cited evidence for questions about incidents, files, documents, verification and tasks. | A teammate can ask why an item appeared, open its source, or see that the evidence is missing. |
 
-The current graph is an expandable list of connections built in memory. Search uses a small domain vocabulary, and Q&A uses rules. Running this version requires no Rovo agent, LLM key, embedding service, vector database or graph database. It can display a past fix and a candidate code change. An engineer still reproduces the bug, writes the patch and verifies it.
+The current graph is an expandable list of connections built in memory. Search uses a small domain vocabulary, and Q&A uses rules. The **ContextGraph Investigator** Rovo agent (the **Ask the Rovo agent** button) runs the same investigation and explains it in chat; it needs Rovo enabled on the site. The panel itself requires no LLM key, embedding service, vector database or graph database. It can display a past fix and a candidate code change. An engineer still reproduces the bug, writes the patch and verifies it.
 
 ## System design
 
@@ -47,6 +47,7 @@ The resolver runs on the Forge Node.js 24 runtime. It takes the issue key from J
 |---|---|
 | `manifest.yml` | Jira panel registration, runtime, permissions, external host and built UI path |
 | `src/index.js` | Forge entry points for loading the issue and running an investigation |
+| `src/rovoAction.js` | The action the Rovo agent calls to run an investigation |
 | `src/investigation.js` | Jira REST calls and conversion of formatted descriptions and comments into text |
 | `src/hybrid.js` | Query terms, concept vocabulary and ranking |
 | `src/recurrence.js` | Coordinates retrieval, historical cause/fix extraction and prevention work |
