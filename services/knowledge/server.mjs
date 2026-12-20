@@ -231,7 +231,7 @@ async function operation(op,b){
 
 // Serialize mutations across requests in this single service instance.
 let tail=Promise.resolve();
-createServer(async(req,res)=>{
+export const server = createServer(async(req,res)=>{
   const send=(status,obj)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(obj));};
   const supplied=Buffer.from(hash(req.headers.authorization||'')), expected=Buffer.from(hash('Bearer '+serviceToken));
   if(!timingSafeEqual(supplied,expected))return send(401,{ok:false,error:'Authentication required'});
