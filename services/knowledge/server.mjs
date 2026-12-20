@@ -13,7 +13,7 @@ const scope = JSON.stringify([org,project]);
 const auth = 'Basic ' + Buffer.from(required('JIRA_EMAIL') + ':' + required('JIRA_TOKEN')).toString('base64');
 const serviceToken = required('SERVICE_TOKEN');
 const aiToken = required('AI_TOKEN');
-const validationToken = required('VALIDATION_TOKEN');
+const validationToken = process.env.VALIDATION_TOKEN;
 function endpoint(value) {
   const u = new URL(value);
   if (u.protocol !== 'https:' || u.username || u.password) throw Error('An HTTPS endpoint without embedded credentials is required');
@@ -21,7 +21,7 @@ function endpoint(value) {
 }
 const site = endpoint(required('JIRA_SITE'));
 const ai = endpoint(process.env.AI_BASE || 'https://api.openai.com/v1');
-const validation = endpoint(required('VALIDATION_URL'));
+const validation = process.env.VALIDATION_URL && endpoint(process.env.VALIDATION_URL);
 const db = new DatabaseSync(process.env.INDEX_DB || 'project-knowledge.sqlite');
 db.exec(`PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS issues(scope TEXT, k TEXT, data TEXT NOT NULL, PRIMARY KEY(scope,k));
@@ -114,6 +114,7 @@ async function refresh(k,validateChange=false) {
     const id=hash([scope,k,old?.revision,revision,old?.generation||0]);
     const cached=db.prepare('SELECT outcome FROM validations WHERE scope=? AND k=? AND hash=?').get(scope,k,id);
     if(cached) outcome=JSON.parse(cached.outcome);
+    else if (!validation || !validationToken) outcome={status:'skipped',reason:'External validation is not configured'};
     else {
       outcome=await request(validation,'Bearer '+validationToken,'POST',{org,project,issueKey:k,description:issue.description,acceptanceCriteria:issue.acceptance},{'Idempotency-Key':id});
       db.prepare('INSERT OR REPLACE INTO validations VALUES(?,?,?,?)').run(scope,k,id,JSON.stringify(outcome));
@@ -219,12 +220,38 @@ async function operation(op,b){
     const parent=issueKey(b.parentKey), title=string(b.title,'title');
     if(!Array.isArray(b.steps)||!b.steps.length)throw Error('Provide ordered test steps');
     const steps=b.steps.map(s=>({action:string(s.action,'action'),expected:string(s.expected,'expected result')}));
-    const field=required('TEST_STEPS_FIELD');
+    const base='issue/createmeta/'+encodeURIComponent(project)+'/issuetypes';
+    async function metadata(path,key) {
+      const rows=[];
+      for (;;) {
+        const page=await jira(path+'?startAt='+rows.length+'&maxResults=50');
+        const batch=page[key] ?? page.values;
+        if(!Array.isArray(batch)) throw Error('Unexpected Jira create metadata');
+        rows.push(...batch);
+        if(!batch.length || page.isLast || rows.length>=page.total) return rows;
+      }
+    }
+    let type=process.env.TEST_SUBTASK_TYPE && {name:process.env.TEST_SUBTASK_TYPE};
+    if(!type) {
+      const types=(await metadata(base,'issueTypes')).filter(t=>t.subtask);
+      const named=types.filter(t=>/test/i.test(t.name));
+      const candidates=named.length?named:types;
+      if(candidates.length!==1) throw Error('Cannot identify a unique test subtask type for '+project+'. Set TEST_SUBTASK_TYPE.');
+      type={id:candidates[0].id};
+    }
+    let field=process.env.TEST_STEPS_FIELD;
+    if(!field) {
+      const id=type.id || (await metadata(base,'issueTypes')).find(t=>t.subtask && t.name===type.name)?.id;
+      if(!id) throw Error('Test subtask type unavailable for '+project);
+      const fields=(await metadata(base+'/'+encodeURIComponent(id),'fields')).filter(f=>/^test[ _-]*steps?$/i.test(f.name));
+      if(fields.length!==1) throw Error('No unique writable Test Steps field for '+project+'. Check the Jira create screen or set TEST_STEPS_FIELD.');
+      field=fields[0].fieldId ?? fields[0].key;
+    }
     if(!/^customfield_\d+$/.test(field))throw Error('Invalid test step field ID');
     const structured=steps.map(s=>({[process.env.STEP_ACTION_KEY||'action']:s.action,[process.env.STEP_EXPECTED_KEY||'expected']:s.expected}));
     const payload=process.env.STEP_WRAPPER_KEY?{[process.env.STEP_WRAPPER_KEY]:structured}:structured;
     const description={type:'doc',version:1,content:[{type:'orderedList',content:steps.map(s=>({type:'listItem',content:[...doc(s.action).content,...doc('Expected: '+s.expected).content]}))}]};
-    return create({parent:{key:parent},issuetype:{name:required('TEST_SUBTASK_TYPE')},summary:title,description,[field]:payload});
+    return create({parent:{key:parent},issuetype:type,summary:title,description,[field]:payload});
   }
   throw Error('Unknown operation');
 }
