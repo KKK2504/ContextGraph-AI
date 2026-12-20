@@ -1,6 +1,6 @@
 
 import React, { useEffect, useState } from 'react';
-import { events, invoke, router } from '@forge/bridge';
+import { events, invoke, rovo, router } from '@forge/bridge';
 
 import './investigation.css';
 import { relationships, answer } from './investigationEvidence';
@@ -72,8 +72,41 @@ function App() {
           {issue.labels?.length > 0 && <span>Labels · {issue.labels.join(', ')}</span>}
         </div>
       </header>
+      <AskAgent issueKey={issue.key} />
       <Investigation key={issue.key} issueKey={issue.key} />
     </main>
+  );
+}
+
+// Button that opens the Rovo chat sidebar with this app's agent, already asking about the ticket.
+function AskAgent({ issueKey }) {
+  const [message, setMessage] = useState('');
+
+  async function open() {
+    setMessage('');
+    try {
+      // Not every Jira site has Rovo switched on.
+      if (!(await rovo.isEnabled())) {
+        setMessage('Rovo is not enabled on this site.');
+        return;
+      }
+      await rovo.open({
+        type: 'forge',
+        agentName: 'ContextGraph Investigator',
+        // Must match the rovo:agent key in manifest.yml.
+        agentKey: 'contextgraph-investigator',
+        prompt: `Has the bug in ${issueKey} happened before, and what should I check first?`
+      });
+    } catch {
+      setMessage('Could not open Rovo. Try again from the Rovo chat button in Jira.');
+    }
+  }
+
+  return (
+    <div aria-live="polite">
+      <button className="cg-run" type="button" onClick={open}>Ask the Rovo agent</button>
+      {message && <p>{message}</p>}
+    </div>
   );
 }
 
